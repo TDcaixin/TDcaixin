@@ -1,0 +1,2556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ES → MongoDB Migration Progress</title>
+  <style>
+    :root {
+      --bg-canvas: #eef3fb;
+      --bg-surface: rgba(255, 255, 255, 0.78);
+      --bg-surface-soft: rgba(248, 250, 253, 0.72);
+      --bg-surface-hover: rgba(241, 245, 252, 0.88);
+      --border-subtle: rgba(15, 23, 42, 0.08);
+      --border-strong: rgba(15, 23, 42, 0.16);
+
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-tertiary: #64748b;
+
+      --accent-done: #059669;
+      --accent-done-solid: #10b981;
+      --accent-done-bg: #ecfdf5;
+      --accent-done-border: rgba(5, 150, 105, 0.24);
+
+      --accent-active: #1d4ed8;
+      --accent-active-solid: #2563eb;
+      --accent-active-cyan: #0ea5e9;
+      --accent-active-bg: #eff6ff;
+      --accent-active-border: rgba(37, 99, 235, 0.30);
+
+      --accent-es: #d97706;
+      --accent-es-bg: #fffbeb;
+      --accent-es-border: rgba(217, 119, 6, 0.26);
+
+      --accent-future: #94a3b8;
+      --accent-future-bg: #f1f5f9;
+
+      --glass-bg: rgba(255, 255, 255, 0.78);
+      --glass-border: rgba(255, 255, 255, 0.92);
+
+      --shadow-card: 0 10px 30px -6px rgba(15, 23, 42, 0.06), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
+      --shadow-elevated: 0 16px 38px -12px rgba(37, 99, 235, 0.16), 0 4px 12px -2px rgba(15, 23, 42, 0.05);
+
+      --radius-sm: 10px;
+      --radius-md: 16px;
+      --radius-lg: 22px;
+      --radius-pill: 999px;
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+      --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(960px 460px at 14% -60px, rgba(56, 189, 248, 0.17), transparent 65%),
+        radial-gradient(860px 420px at 86% -40px, rgba(99, 102, 241, 0.12), transparent 65%),
+        radial-gradient(640px 360px at 50% 28%, rgba(16, 185, 129, 0.07), transparent 70%),
+        var(--bg-canvas);
+      line-height: 1.5;
+      overflow-x: hidden;
+    }
+
+    /* ============================================================
+       TOP GLOBAL PROGRESS BAR (No Navigation Links)
+       ============================================================ */
+    .global-progress-bar {
+      position: sticky;
+      top: 12px;
+      z-index: 40;
+      width: calc(100% - 48px);
+      max-width: none;
+      margin: 14px 24px 0;
+      padding: 14px 24px;
+      border-radius: var(--radius-lg);
+      background: var(--glass-bg);
+      backdrop-filter: blur(24px) saturate(1.8);
+      -webkit-backdrop-filter: blur(24px) saturate(1.8);
+      border: 1px solid var(--glass-border);
+      box-shadow:
+        0 12px 32px -8px rgba(15, 23, 42, 0.10),
+        0 1px 2px rgba(15, 23, 42, 0.05),
+        inset 0 1px 0 rgba(255, 255, 255, 0.95);
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .gp-identity {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .gp-title {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .gp-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent-active-solid), var(--accent-active-cyan));
+      box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.16);
+    }
+
+    .gp-sub {
+      font-size: 12px;
+      color: var(--text-tertiary);
+      padding-left: 19px;
+    }
+
+    .gp-track-area {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .gp-milestones {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .gp-m {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      color: var(--text-tertiary);
+    }
+
+    .gp-m.is-done { color: var(--accent-done); }
+    .gp-m.is-active { color: var(--accent-active); }
+
+    .gp-pip {
+      position: relative;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 10px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .gp-m.is-done .gp-pip {
+      background: var(--accent-done-solid);
+      color: #ffffff;
+    }
+
+    .gp-m.is-active .gp-pip {
+      background: var(--accent-active-solid);
+      color: #ffffff;
+    }
+
+    .gp-m.is-active .gp-pip::before,
+    .gp-m.is-active .gp-pip::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 2px solid rgba(37, 99, 235, 0.75);
+      opacity: 0;
+      pointer-events: none;
+      will-change: transform, opacity;
+      animation: ripple-wave 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+
+    .gp-m.is-active .gp-pip::after {
+      animation-delay: 1.1s;
+    }
+
+    .gp-m.is-future .gp-pip {
+      background: #e2e8f0;
+      color: var(--text-tertiary);
+    }
+
+    .gp-bar-outer {
+      height: 7px;
+      border-radius: var(--radius-pill);
+      background: #e6edf6;
+      overflow: hidden;
+      display: flex;
+    }
+
+    .gp-bar-done {
+      width: 14%;
+      background: linear-gradient(90deg, #10b981, #059669);
+    }
+
+    .gp-bar-active {
+      width: 12%;
+      background: linear-gradient(90deg, #2563eb, #0ea5e9, #38bdf8, #2563eb);
+      background-size: 220% 100%;
+      animation: flow-beam 3.2s linear infinite;
+    }
+
+    @keyframes flow-beam {
+      0% { background-position: 0% 50%; }
+      100% { background-position: 220% 50%; }
+    }
+
+    .gp-stat {
+      text-align: right;
+      white-space: nowrap;
+      padding-left: 16px;
+      border-left: 1px solid var(--border-subtle);
+    }
+
+    .gp-stat-val {
+      font-family: var(--font-mono);
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .gp-stat-label {
+      font-size: 11px;
+      color: var(--text-tertiary);
+    }
+
+    /* Main Container */
+    .page {
+      width: 100%;
+      max-width: none;
+      margin: 0;
+      padding: 22px 24px 48px;
+    }
+
+    .page-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 24px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+
+    .page-header h1 {
+      font-size: clamp(26px, 3vw, 34px);
+      font-weight: 750;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+      color: var(--text-primary);
+      margin-bottom: 6px;
+    }
+
+    .page-header h1 .accent-text {
+      background: linear-gradient(120deg, #1d4ed8 0%, #0284c7 55%, #059669 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .page-header p {
+      font-size: 14px;
+      color: var(--text-secondary);
+      max-width: 660px;
+    }
+
+    .page-header p strong {
+      color: var(--text-primary);
+      font-weight: 650;
+    }
+
+    .header-chips {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11px;
+      font-weight: 650;
+      padding: 3px 10px 3px 9px;
+      border-radius: var(--radius-pill);
+      white-space: nowrap;
+    }
+
+    .chip-done {
+      color: var(--accent-done);
+      background: var(--accent-done-bg);
+      border: 1px solid var(--accent-done-border);
+    }
+
+    .chip-active {
+      color: var(--accent-active);
+      background: var(--accent-active-bg);
+      border: 1px solid var(--accent-active-border);
+    }
+
+    .chip-es {
+      color: var(--accent-es);
+      background: var(--accent-es-bg);
+      border: 1px solid var(--accent-es-border);
+    }
+
+    .chip-future {
+      color: var(--text-tertiary);
+      background: var(--accent-future-bg);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .jira-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 11px;
+      border-radius: var(--radius-pill);
+      color: #0052cc;
+      background: #ffffff;
+      border: 1px solid rgba(0, 82, 204, 0.28);
+      text-decoration: none;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0, 82, 204, 0.08);
+      transition: background 160ms var(--ease-apple), border-color 160ms var(--ease-apple), transform 160ms var(--ease-apple);
+    }
+
+    .jira-chip:hover,
+    .jira-chip:focus-visible {
+      background: #eff6ff;
+      border-color: #0052cc;
+      transform: translateY(-1px);
+      outline: none;
+    }
+
+    /* ============================================================
+       SPLIT-VIEW WORKSPACE (Left Region Sidebar + Right 5-Card Status)
+       ============================================================ */
+    .split-workspace {
+      display: grid;
+      grid-template-columns: clamp(356px, 22vw, 410px) 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    /* Left Sidebar */
+    .region-sidebar {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 18px 14px;
+      box-shadow: var(--shadow-card);
+      position: sticky;
+      top: 102px;
+    }
+
+    .sidebar-section-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-tertiary);
+      padding: 0 8px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .prereq-pill {
+      margin: 0 4px 14px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--accent-done-bg);
+      border: 1px solid var(--accent-done-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent-done);
+    }
+
+    .region-list {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    /* Shared GPU-composited sliding selection indicator */
+    .region-indicator {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 82px;
+      border-radius: var(--radius-md);
+      background: linear-gradient(155deg, rgba(239, 246, 255, 0.92) 0%, rgba(255, 255, 255, 0.96) 78%);
+      border: 1px solid var(--accent-active-solid);
+      box-shadow: 0 10px 24px -8px rgba(37, 99, 235, 0.22);
+      transform: translate3d(0, 0, 0);
+      transition: transform 240ms var(--ease-apple), height 240ms var(--ease-apple);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .region-indicator::before {
+      content: "";
+      position: absolute;
+      left: -1px;
+      top: 12px;
+      bottom: 12px;
+      width: 3.5px;
+      border-radius: var(--radius-pill);
+      background: linear-gradient(180deg, var(--accent-active-solid), var(--accent-active-cyan));
+    }
+
+    .region-btn {
+      position: relative;
+      z-index: 1;
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      font-family: inherit;
+      color: inherit;
+      background: var(--bg-surface-soft);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: background 180ms var(--ease-apple), border-color 180ms var(--ease-apple), transform 180ms var(--ease-apple);
+    }
+
+    .region-btn:hover {
+      background: var(--bg-surface-hover);
+      border-color: var(--border-strong);
+    }
+
+    .region-btn.is-selected {
+      background: transparent;
+      border-color: transparent;
+    }
+
+    .region-btn:focus-visible {
+      outline: 2px solid var(--accent-active-solid);
+      outline-offset: 2px;
+    }
+
+    /* Provisioning active breathing dot (opacity-only on ::after) */
+    .prov-dot {
+      position: relative;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent-active-solid);
+      flex-shrink: 0;
+    }
+
+    .prov-dot::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 1.5px solid rgba(37, 99, 235, 0.72);
+      opacity: 0;
+      pointer-events: none;
+      will-change: transform, opacity;
+      animation: ripple-wave 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+
+    .rb-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .rb-name-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .rb-badge {
+      width: 38px;
+      height: 27px;
+      border-radius: 7px;
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      border: 1px solid rgba(15, 23, 42, 0.14);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.10);
+      background: #ffffff;
+    }
+
+    .rb-badge svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .rb-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+
+    .rb-wave {
+      font-size: 11px;
+      color: var(--text-tertiary);
+      white-space: nowrap;
+    }
+
+    .rb-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--text-tertiary);
+    }
+
+    .region-btn[data-state="active"] .rb-foot span:first-child {
+      color: var(--accent-active);
+      font-weight: 600;
+    }
+
+    .rb-pct {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sidebar-hint {
+      margin-top: 12px;
+      padding: 10px 8px 2px;
+      border-top: 1px solid var(--border-subtle);
+      font-size: 11px;
+      color: var(--text-tertiary);
+    }
+
+    /* Right Detail Pane */
+    .detail-pane {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      box-shadow: var(--shadow-card);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .detail-pane::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, #10b981 0%, #0ea5e9 50%, #2563eb 100%);
+    }
+
+    .detail-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 20px;
+      padding-bottom: 22px;
+      margin-bottom: 22px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .detail-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-tertiary);
+      margin-bottom: 4px;
+    }
+
+    .detail-head h2 {
+      font-size: 26px;
+      font-weight: 750;
+      letter-spacing: -0.025em;
+      color: var(--text-primary);
+      margin-bottom: 6px;
+    }
+
+    .detail-desc {
+      font-size: 14px;
+      color: var(--text-secondary);
+      max-width: 520px;
+    }
+
+    /* Existing Data Volume Pill (Top Right of Detail Pane) */
+    .volume-badge {
+      background: var(--bg-surface-soft);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px 18px;
+      text-align: right;
+      min-width: 210px;
+      flex-shrink: 0;
+    }
+
+    .volume-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-tertiary);
+      margin-bottom: 4px;
+    }
+
+    .volume-val {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 750;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.2;
+    }
+
+    .volume-sub {
+      font-size: 12px;
+      color: var(--text-tertiary);
+      margin-top: 3px;
+    }
+
+    /* 5 High-Level Executive Cards */
+    .exec-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+
+    .exec-card {
+      background: var(--bg-surface-soft);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .exec-card.is-full,
+    .exec-card.is-health,
+    .exec-card.is-decomm {
+      grid-column: 1 / -1;
+    }
+
+    @media (min-width: 1440px) {
+      .exec-grid {
+        grid-template-columns: repeat(6, 1fr);
+      }
+      .exec-card {
+        grid-column: span 3;
+      }
+      .exec-card.is-full {
+        grid-column: 1 / -1;
+      }
+      .exec-card.is-health {
+        grid-column: span 4;
+      }
+      .exec-card.is-decomm {
+        grid-column: span 2;
+      }
+      .exec-card.is-decomm .decomm-row {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+      }
+    }
+
+    .exec-card.is-active {
+      background: linear-gradient(155deg, #eff6ff 0%, #ffffff 74%);
+      border-color: var(--accent-active-border);
+      box-shadow: var(--shadow-elevated);
+    }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .card-kicker {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-tertiary);
+    }
+
+    .big-metric {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .big-val {
+      font-family: var(--font-mono);
+      font-size: 30px;
+      font-weight: 750;
+      letter-spacing: -0.03em;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+    }
+
+    .big-sub {
+      font-size: 13px;
+      color: var(--text-secondary);
+      text-align: right;
+    }
+
+    /* Cluster Readiness Checklist Row */
+    .cluster-steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .c-step {
+      background: #ffffff;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .c-step.is-done {
+      border-color: var(--accent-done-border);
+      background: var(--accent-done-bg);
+      color: var(--accent-done);
+    }
+
+    .c-step.is-active {
+      border-color: var(--accent-active-border);
+      background: var(--accent-active-bg);
+      color: var(--accent-active);
+    }
+
+    .c-step.is-future {
+      color: var(--text-tertiary);
+    }
+
+    .c-dot {
+      position: relative;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .c-step.is-done .c-dot {
+      background: var(--accent-done-solid);
+      color: #ffffff;
+    }
+
+    .c-step.is-active .c-dot {
+      background: var(--accent-active-solid);
+      color: #ffffff;
+    }
+
+    .c-step.is-active .c-dot::before,
+    .c-step.is-active .c-dot::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 2px solid rgba(37, 99, 235, 0.72);
+      opacity: 0;
+      pointer-events: none;
+      will-change: transform, opacity;
+      animation: ripple-wave 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+
+    .c-step.is-active .c-dot::after {
+      animation-delay: 1.1s;
+    }
+
+    .c-step.is-future .c-dot {
+      background: #e2e8f0;
+      color: var(--text-tertiary);
+    }
+
+    /* Determinate Progress Bars (strictly transform: scaleX, never width) */
+    .bar-track {
+      position: relative;
+      height: 10px;
+      border-radius: var(--radius-pill);
+      background: #e6edf6;
+      overflow: hidden;
+    }
+
+    .bar-track.is-shimmering::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      width: 45%;
+      background: linear-gradient(105deg, transparent 0%, rgba(37, 99, 235, 0.22) 50%, transparent 100%);
+      animation: shimmer-sweep 2.6s ease-in-out infinite;
+      pointer-events: none;
+    }
+
+    .bar-fill {
+      width: 100%;
+      height: 100%;
+      border-radius: var(--radius-pill);
+      background: linear-gradient(90deg, #10b981, #0ea5e9);
+      transform-origin: left center;
+      transform: scaleX(var(--p, 0));
+      transition: transform 320ms var(--ease-apple);
+      will-change: transform;
+    }
+    .card-note {
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    /* API Traffic Split Bar (ES vs MongoDB) */
+    .split-bar-labels {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 13px;
+      font-weight: 650;
+    }
+
+    .label-es { color: var(--accent-es); }
+    .label-mongo { color: var(--accent-done); }
+
+    .split-bar-track {
+      position: relative;
+      height: 14px;
+      border-radius: var(--radius-pill);
+      overflow: hidden;
+      background: #e6edf6;
+    }
+
+    .split-es {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      background: linear-gradient(90deg, #f59e0b, #fbbf24);
+      transform-origin: left center;
+      transform: scaleX(var(--es, 1));
+      transition: transform 320ms var(--ease-apple);
+      will-change: transform;
+      overflow: hidden;
+    }
+
+    .split-mongo {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      background: linear-gradient(90deg, #10b981, #0ea5e9);
+      transform-origin: right center;
+      transform: scaleX(var(--mongo, 0));
+      transition: transform 320ms var(--ease-apple);
+      will-change: transform;
+    }
+
+    /* QPS Comparison + Dynamic SVG Bezier Conduit inside Card 4 */
+    .qps-compare {
+      display: grid;
+      grid-template-columns: 1fr 128px 1fr;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .conduit-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+    }
+
+    .conduit-svg {
+      width: 128px;
+      height: 44px;
+      overflow: visible;
+    }
+
+    .conduit-base {
+      fill: none;
+      stroke: rgba(148, 163, 184, 0.28);
+      stroke-width: 2;
+    }
+
+    .conduit-es-flow {
+      fill: none;
+      stroke: #f59e0b;
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-dasharray: 8 12;
+      animation: conduit-dash var(--conduit-dur, 1.6s) linear infinite;
+    }
+
+    .conduit-mongo-flow {
+      fill: none;
+      stroke: url(#conduitGrad);
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-dasharray: 4 10;
+      opacity: 0.42;
+      animation: conduit-dash var(--conduit-mongo-dur, 3.2s) linear infinite;
+      transition: opacity 280ms var(--ease-apple);
+    }
+
+    .conduit-wrap.is-live .conduit-mongo-flow {
+      stroke-dasharray: 10 10;
+      opacity: 0.95;
+    }
+
+    .conduit-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 650;
+      letter-spacing: 0.04em;
+      color: var(--text-tertiary);
+      text-transform: uppercase;
+    }
+
+    @keyframes conduit-dash {
+      from { stroke-dashoffset: 40; }
+      to { stroke-dashoffset: 0; }
+    }
+
+    body[data-fx="off"] .conduit-es-flow,
+    body[data-fx="off"] .conduit-mongo-flow,
+    body[data-fx="off"] .bar-track.is-shimmering::after,
+    body[data-fx="off"] .split-es::after,
+    body[data-fx="off"] .gp-bar-active {
+      animation: none !important;
+    }
+
+    /* Stage 5 Health Gate 1px Semantic Top Edge Glow */
+    .exec-card.is-health {
+      --health-glow: rgba(100, 116, 139, 0.35);
+      --health-line: linear-gradient(90deg, transparent 5%, #94a3b8 50%, transparent 95%);
+    }
+    .exec-card.is-health[data-health="standby"] {
+      --health-glow: rgba(37, 99, 235, 0.30);
+      --health-line: linear-gradient(90deg, transparent 5%, #38bdf8 50%, transparent 95%);
+    }
+    .exec-card.is-health[data-health="healthy"] {
+      --health-glow: rgba(16, 185, 129, 0.40);
+      --health-line: linear-gradient(90deg, transparent 5%, #10b981 50%, transparent 95%);
+    }
+    .exec-card.is-health[data-health="warning"] {
+      --health-glow: rgba(217, 119, 6, 0.45);
+      --health-line: linear-gradient(90deg, transparent 5%, #f59e0b 50%, transparent 95%);
+    }
+    .exec-card.is-health[data-health="rollback"] {
+      --health-glow: rgba(239, 68, 68, 0.50);
+      --health-line: linear-gradient(90deg, transparent 5%, #ef4444 50%, transparent 95%);
+    }
+
+    .exec-card.is-health::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 1.5px;
+      background: var(--health-line);
+      box-shadow: 0 2px 12px var(--health-glow);
+      opacity: 0.72;
+      animation: glow-breathe 3s ease-in-out infinite;
+      pointer-events: none;
+    }
+
+    /* Tabular numbers everywhere */
+    .big-val, .big-sub, .volume-val, .volume-sub, .qps-peak, .qps-avg, .tenant-pct, .rb-pct, .gp-stat-val, .health-val {
+      font-variant-numeric: tabular-nums;
+    }
+    .qps-box.is-mongo {
+      border-color: var(--accent-done-border);
+      background: linear-gradient(155deg, #ecfdf5 0%, #ffffff 72%);
+    }
+
+    .qps-store {
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .qps-box.is-es .qps-store { color: var(--accent-es); }
+    .qps-box.is-mongo .qps-store { color: var(--accent-done); }
+
+    .qps-nums {
+      text-align: right;
+    }
+
+    .qps-peak {
+      font-family: var(--font-mono);
+      font-size: 17px;
+      font-weight: 750;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.2;
+    }
+
+    .qps-avg {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-tertiary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tenant-row {
+      padding-top: 12px;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .tenant-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 13px;
+    }
+
+    .tenant-head strong {
+      color: var(--text-primary);
+      font-weight: 650;
+    }
+
+    .tenant-pct {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--accent-done);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Cutover Health Gate (3 Signal Tiles) */
+    .health-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .health-tile {
+      background: #ffffff;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 13px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .health-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-tertiary);
+    }
+
+    .health-val {
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 750;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .health-val.is-ok { color: var(--accent-done); }
+    .health-val.is-wait { color: var(--text-secondary); }
+
+    .health-sub {
+      font-size: 12px;
+      color: var(--text-tertiary);
+    }
+
+    /* ES Decommission Status Row */
+    .decomm-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .decomm-state {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .decomm-indicator {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--accent-es);
+      box-shadow: 0 0 0 4px rgba(217, 119, 6, 0.18);
+      flex-shrink: 0;
+    }
+
+    .decomm-indicator.is-off {
+      background: var(--accent-done-solid);
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18);
+    }
+
+    .decomm-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    footer {
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--text-tertiary);
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* ============================================================
+       PURPOSEFUL MOTION (Apple HIG motion.md)
+       ============================================================ */
+    @keyframes enter-up {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes panel-switch {
+      from {
+        opacity: 0.35;
+        transform: translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    /* Strictly opacity-only glow breathing (no box-shadow animation) */
+    @keyframes glow-breathe {
+      0%, 100% { opacity: 0.22; }
+      50% { opacity: 0.95; }
+    }
+
+    @keyframes ripple-wave {
+      0% {
+        transform: scale(0.95);
+        opacity: 0.85;
+      }
+      75% {
+        transform: scale(1.85);
+        opacity: 0;
+      }
+      100% {
+        transform: scale(1.85);
+        opacity: 0;
+      }
+    }
+
+    @keyframes shimmer-sweep {
+      0% { transform: translateX(-110%); }
+      48% { transform: translateX(240%); }
+      100% { transform: translateX(240%); }
+    }
+
+    /* 1. Staggered Entrance */
+    .global-progress-bar { animation: enter-up 260ms var(--ease-apple) both; }
+    .page-header { animation: enter-up 260ms var(--ease-apple) 35ms both; }
+    .region-sidebar { animation: enter-up 280ms var(--ease-apple) 70ms both; }
+    .detail-pane { animation: enter-up 300ms var(--ease-apple) 105ms both; }
+
+    /* 2. Micro-Staggered Right-Pane Region Switch (30ms step) */
+    .detail-pane.is-switching .detail-head {
+      animation: panel-switch 200ms var(--ease-apple) 0ms both;
+    }
+    .detail-pane.is-switching .exec-card {
+      animation: panel-switch 220ms var(--ease-apple) both;
+    }
+    .detail-pane.is-switching .exec-card:nth-child(1) { animation-delay: 20ms; }
+    .detail-pane.is-switching .exec-card:nth-child(2) { animation-delay: 50ms; }
+    .detail-pane.is-switching .exec-card:nth-child(3) { animation-delay: 80ms; }
+    .detail-pane.is-switching .exec-card:nth-child(4) { animation-delay: 110ms; }
+    .detail-pane.is-switching .exec-card:nth-child(5) { animation-delay: 140ms; }
+    .detail-pane.is-switching .exec-card:nth-child(6) { animation-delay: 170ms; }
+
+    /* 3. ES Active Indicator Opacity-Only Breathing */
+    .decomm-indicator {
+      position: relative;
+    }
+    .decomm-indicator:not(.is-off)::before,
+    .decomm-indicator:not(.is-off)::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 2px solid rgba(217, 119, 6, 0.72);
+      opacity: 0;
+      pointer-events: none;
+      will-change: transform, opacity;
+      animation: ripple-wave 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+
+    .decomm-indicator:not(.is-off)::after {
+      animation-delay: 1.2s;
+    }
+    /* 4. Specular Shimmer Sweep on Live Traffic Bar */
+
+    .split-es::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      width: 42%;
+      background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.45) 50%, transparent 100%);
+      animation: shimmer-sweep 4.2s var(--ease-apple) infinite;
+      pointer-events: none;
+    }
+
+    /* 5. macOS Pointer Micro-Interactions */
+    .region-btn {
+      transition: background 180ms var(--ease-apple), border-color 180ms var(--ease-apple), transform 180ms var(--ease-apple);
+    }
+
+    .region-btn:hover {
+      transform: translateY(-1.5px);
+    }
+
+    .region-btn:active {
+      transform: scale(0.992);
+    }
+
+    .rb-badge {
+      transition: transform 200ms var(--ease-apple), box-shadow 200ms var(--ease-apple);
+    }
+
+    .region-btn:hover .rb-badge {
+      transform: scale(1.06);
+      box-shadow: 0 4px 10px rgba(15, 23, 42, 0.16);
+    }
+
+    .exec-card {
+      transition: border-color 200ms var(--ease-apple), box-shadow 200ms var(--ease-apple), transform 200ms var(--ease-apple);
+    }
+
+    .exec-card:hover {
+      border-color: var(--border-strong);
+      box-shadow: 0 12px 26px -10px rgba(15, 23, 42, 0.08);
+    }
+
+    .exec-card.is-active:hover {
+      border-color: var(--accent-active-solid);
+      box-shadow: 0 18px 40px -12px rgba(37, 99, 235, 0.22);
+    }
+
+    /* Accessibility */
+    @media (prefers-reduced-transparency: reduce) {
+      .global-progress-bar {
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        background: #ffffff;
+      }
+    }
+
+    @media (prefers-contrast: more) {
+      :root {
+        --border-subtle: rgba(15, 23, 42, 0.22);
+        --border-strong: rgba(15, 23, 42, 0.42);
+        --text-secondary: #334155;
+        --text-tertiary: #475569;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+        scroll-behavior: auto !important;
+      }
+    }
+
+    /* Responsive */
+    @media (max-width: 1024px) {
+      .global-progress-bar {
+        grid-template-columns: 1fr;
+        gap: 14px;
+      }
+      .gp-stat {
+        text-align: left;
+        padding-left: 0;
+        border-left: none;
+        border-top: 1px solid var(--border-subtle);
+        padding-top: 10px;
+      }
+      .split-workspace {
+        grid-template-columns: 1fr;
+      }
+      .region-sidebar {
+        position: static;
+      }
+      .region-list {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .detail-head {
+        flex-direction: column;
+      }
+      .volume-badge {
+        text-align: left;
+        width: 100%;
+      }
+    }
+
+    @media (max-width: 680px) {
+      .gp-milestones { flex-wrap: wrap; }
+      .region-list,
+      .exec-grid,
+      .cluster-steps,
+      .qps-compare,
+      .health-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* ============================================================
+       THREE.JS WEBGL LAYER + GLASS FOREGROUND + 3D TILT GLARE
+       ============================================================ */
+    #three-bg {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+      pointer-events: none;
+      transition: opacity 320ms var(--ease-apple);
+    }
+
+    #three-bg.is-off {
+      opacity: 0;
+    }
+
+    .global-progress-bar,
+    .page {
+      position: relative;
+      z-index: 1;
+    }
+
+    .region-sidebar,
+    .detail-pane {
+      backdrop-filter: blur(16px) saturate(1.45);
+      -webkit-backdrop-filter: blur(16px) saturate(1.45);
+    }
+
+    .exec-card {
+      position: relative;
+      overflow: hidden;
+      transform-style: preserve-3d;
+      will-change: transform;
+    }
+
+    /* Linear-style 1px Spotlight Border (only active when 3D FX: ON) */
+    .exec-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: 1px;
+      background: radial-gradient(
+        280px circle at var(--mx, 50%) var(--my, 50%),
+        rgba(37, 99, 235, 0.65),
+        rgba(14, 165, 233, 0.28) 38%,
+        transparent 70%
+      );
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      mask-composite: exclude;
+      opacity: 0;
+      transition: opacity 200ms var(--ease-apple);
+      pointer-events: none;
+    }
+
+    body:not([data-fx="off"]) .exec-card:hover::before {
+      opacity: 1;
+    }
+
+    .fx-toggle {
+      appearance: none;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent-active);
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid var(--accent-active-border);
+      border-radius: var(--radius-pill);
+      padding: 4px 11px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 160ms var(--ease-apple), transform 160ms var(--ease-apple);
+    }
+
+    .fx-toggle:hover {
+      background: var(--accent-active-bg);
+      transform: translateY(-1px);
+    }
+
+    .fx-toggle .fx-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent-done-solid);
+      box-shadow: 0 0 8px var(--accent-done-solid);
+    }
+
+    .fx-toggle[aria-pressed="false"] {
+      color: var(--text-tertiary);
+      border-color: var(--border-strong);
+    }
+
+    .fx-toggle[aria-pressed="false"] .fx-dot {
+      background: #94a3b8;
+      box-shadow: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="three-bg" aria-hidden="true"></canvas>
+  <!-- TOP GLOBAL PROGRESS BAR -->
+  <header class="global-progress-bar" role="banner" aria-label="Overall migration progress">
+    <div class="gp-identity">
+      <div class="gp-title">
+        <span class="gp-dot" aria-hidden="true"></span>
+        <span>ES → MongoDB Migration</span>
+      </div>
+      <div class="gp-sub">Overall Progress · Wave 1 Provisioning</div>
+    </div>
+
+    <div class="gp-track-area">
+      <div class="gp-milestones">
+        <span class="gp-m is-done"><span class="gp-pip" aria-hidden="true">✓</span>STG &amp; QA</span>
+        <span class="gp-m is-active"><span class="gp-pip" aria-hidden="true">●</span>PRD Wave 1 (UK · CA)</span>
+        <span class="gp-m is-future"><span class="gp-pip" aria-hidden="true">3</span>PRD Wave 2 (EU · US)</span>
+        <span class="gp-m is-future"><span class="gp-pip" aria-hidden="true">4</span>ES Sunset</span>
+      </div>
+      <div class="gp-bar-outer" role="progressbar" aria-valuenow="26" aria-valuemin="0" aria-valuemax="100" aria-label="Overall migration progress">
+        <div class="gp-bar-done"></div>
+        <div class="gp-bar-active"></div>
+      </div>
+    </div>
+
+    <div class="gp-stat">
+      <div class="gp-stat-val">4.91B Records</div>
+      <div class="gp-stat-label">8.9 TiB Primary · 0 / 4 Live</div>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="page-header">
+      <div>
+        <h1>Production Region <span class="accent-text">Migration Status</span></h1>
+        <p>
+          <strong>STG &amp; QA validation complete.</strong> Today we received the full <strong>MongoDB Expert Cluster Tier recommendation</strong> and submitted provisioning tickets for <strong>UK</strong> and <strong>CA</strong>.
+        </p>
+      </div>
+      <div class="header-chips">
+        <a class="jira-chip" href="https://talkdesk.atlassian.net/browse/TDI-13247" target="_blank" rel="noopener noreferrer" aria-label="Open Jira ticket TDI-13247">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.53 2c0 2.4 1.97 4.35 4.35 4.35h1.78v1.7c0 2.4 1.94 4.34 4.34 4.35V2.84a.84.84 0 0 0-.84-.84h-9.63zM6.77 6.8a4.362 4.362 0 0 0 4.34 4.34h1.8v1.72a4.362 4.362 0 0 0 4.34 4.34V7.63a.84.84 0 0 0-.83-.83H6.77zM2 11.6c0 2.4 1.95 4.34 4.35 4.35h1.78v1.71c.01 2.39 1.95 4.34 4.35 4.34v-9.57a.84.84 0 0 0-.84-.83H2z"/></svg>
+          <span>TDI-13247</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+        <span class="status-chip chip-done">STG · QA Verified</span>
+        <span class="status-chip chip-done">Cluster Tier Ready</span>
+        <span class="status-chip chip-active">UK &amp; CA Tickets Submitted</span>
+      </div>
+    </section>
+
+    <!-- SPLIT VIEW: LEFT PRODUCTION REGION SELECTOR + RIGHT 5 HIGH-LEVEL METRICS -->
+    <section class="split-workspace" aria-label="Production region status">
+      <aside class="region-sidebar" aria-label="Production regions">
+        <div class="sidebar-section-label">
+          <span>Production Regions</span>
+          <span>Migrated</span>
+        </div>
+
+        <div class="prereq-pill">
+          <span>Non-Prod: STG &amp; QA</span>
+          <span>Verified ✓</span>
+        </div>
+
+        <div class="region-list" role="tablist" aria-orientation="vertical" aria-label="Select production region">
+          <div class="region-indicator" id="region-indicator" aria-hidden="true"></div>
+          <button class="region-btn is-selected" role="tab" data-region="UK" data-state="active" aria-selected="true">
+            <div class="rb-top">
+              <div class="rb-name-wrap">
+                <div class="rb-badge" aria-hidden="true"><svg viewBox="0 0 60 40"><rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#C8102E" stroke-width="4.5"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#C8102E" stroke-width="7"/></svg></div>
+                <div>
+                  <div class="rb-title">PRD · UK</div>
+                  <div class="rb-wave">Wave 1 · 3.17M (4.8 GiB)</div>
+                </div>
+              </div>
+              <span class="status-chip chip-active"><span class="prov-dot" aria-hidden="true"></span>Provisioning</span>
+            </div>
+            <div class="rb-foot">
+              <span>Cluster ticket submitted</span>
+              <span class="rb-pct">0%</span>
+            </div>
+          </button>
+
+          <button class="region-btn" role="tab" data-region="CA" data-state="active" aria-selected="false">
+            <div class="rb-top">
+              <div class="rb-name-wrap">
+                <div class="rb-badge" aria-hidden="true"><svg viewBox="0 0 60 40"><rect width="60" height="40" fill="#fff"/><rect width="15" height="40" fill="#D80621"/><rect x="45" width="15" height="40" fill="#D80621"/><path d="M30,8 L32.2,14.2 L35.5,12.5 L34.2,18.2 L38.5,17 L37.2,19.8 L40,21.2 L34.5,24.5 L35.2,27.2 L31.2,26.6 L31.2,32.5 L28.8,32.5 L28.8,26.6 L24.8,27.2 L25.5,24.5 L20,21.2 L22.8,19.8 L21.5,17 L25.8,18.2 L24.5,12.5 L27.8,14.2 Z" fill="#D80621"/></svg></div>
+                <div>
+                  <div class="rb-title">PRD · CA</div>
+                  <div class="rb-wave">Wave 1 · 18.0M (11.1 GiB)</div>
+                </div>
+              </div>
+              <span class="status-chip chip-active"><span class="prov-dot" aria-hidden="true"></span>Provisioning</span>
+            </div>
+            <div class="rb-foot">
+              <span>Cluster ticket submitted</span>
+              <span class="rb-pct">0%</span>
+            </div>
+          </button>
+
+          <button class="region-btn" role="tab" data-region="EU" data-state="future" aria-selected="false">
+            <div class="rb-top">
+              <div class="rb-name-wrap">
+                <div class="rb-badge" aria-hidden="true"><svg viewBox="0 0 60 40"><rect width="60" height="40" fill="#003399"/><g fill="#FFCC00"><circle cx="30" cy="8" r="1.7"/><circle cx="36" cy="9.6" r="1.7"/><circle cx="40.4" cy="14" r="1.7"/><circle cx="42" cy="20" r="1.7"/><circle cx="40.4" cy="26" r="1.7"/><circle cx="36" cy="30.4" r="1.7"/><circle cx="30" cy="32" r="1.7"/><circle cx="24" cy="30.4" r="1.7"/><circle cx="19.6" cy="26" r="1.7"/><circle cx="18" cy="20" r="1.7"/><circle cx="19.6" cy="14" r="1.7"/><circle cx="24" cy="9.6" r="1.7"/></g></svg></div>
+                <div>
+                  <div class="rb-title">PRD · EU</div>
+                  <div class="rb-wave">Wave 2 · 372.1M (561 GiB)</div>
+                </div>
+              </div>
+              <span class="status-chip chip-future">Queued</span>
+            </div>
+            <div class="rb-foot">
+              <span>Pending Wave 1</span>
+              <span class="rb-pct">0%</span>
+            </div>
+          </button>
+
+          <button class="region-btn" role="tab" data-region="US" data-state="future" aria-selected="false">
+            <div class="rb-top">
+              <div class="rb-name-wrap">
+                <div class="rb-badge" aria-hidden="true"><svg viewBox="0 0 60 40"><rect width="60" height="40" fill="#fff"/><g fill="#B22234"><rect y="0" width="60" height="3.08"/><rect y="6.15" width="60" height="3.08"/><rect y="12.31" width="60" height="3.08"/><rect y="18.46" width="60" height="3.08"/><rect y="24.62" width="60" height="3.08"/><rect y="30.77" width="60" height="3.08"/><rect y="36.92" width="60" height="3.08"/></g><rect width="25" height="21.54" fill="#3C3B6E"/><g fill="#fff"><circle cx="4.2" cy="3.6" r="1.1"/><circle cx="10.4" cy="3.6" r="1.1"/><circle cx="16.6" cy="3.6" r="1.1"/><circle cx="22.2" cy="3.6" r="1.1"/><circle cx="7.3" cy="7.2" r="1.1"/><circle cx="13.5" cy="7.2" r="1.1"/><circle cx="19.4" cy="7.2" r="1.1"/><circle cx="4.2" cy="10.8" r="1.1"/><circle cx="10.4" cy="10.8" r="1.1"/><circle cx="16.6" cy="10.8" r="1.1"/><circle cx="22.2" cy="10.8" r="1.1"/><circle cx="7.3" cy="14.4" r="1.1"/><circle cx="13.5" cy="14.4" r="1.1"/><circle cx="19.4" cy="14.4" r="1.1"/><circle cx="4.2" cy="18" r="1.1"/><circle cx="10.4" cy="18" r="1.1"/><circle cx="16.6" cy="18" r="1.1"/><circle cx="22.2" cy="18" r="1.1"/></g></svg></div>
+                <div>
+                  <div class="rb-title">PRD · US</div>
+                  <div class="rb-wave">Wave 2 · 4.52B (8.34 TiB)</div>
+                </div>
+              </div>
+              <span class="status-chip chip-future">Queued</span>
+            </div>
+            <div class="rb-foot">
+              <span>Pending Wave 1</span>
+              <span class="rb-pct">0%</span>
+            </div>
+          </button>
+        </div>
+
+        <div class="sidebar-hint">Click a region or use ↑ / ↓ keys to switch</div>
+      </aside>
+
+      <!-- Right Detail Pane: 5 High-Level Executive Signals -->
+      <section class="detail-pane" id="region-detail" role="tabpanel" aria-live="polite">
+        <div class="detail-head">
+          <div>
+            <div class="detail-eyebrow" id="reg-eyebrow"></div>
+            <h2 id="reg-title"></h2>
+            <p class="detail-desc" id="reg-desc"></p>
+          </div>
+          <div class="volume-badge">
+            <div class="volume-label">Existing Data Volume</div>
+            <div class="volume-val" id="reg-total"></div>
+            <div class="volume-sub" id="reg-total-sub"></div>
+          </div>
+        </div>
+
+        <div class="exec-grid">
+          <!-- 1. Cluster Readiness -->
+          <article class="exec-card is-full" id="card-cluster">
+            <div class="card-top">
+              <span class="card-kicker">1 · MongoDB Cluster Readiness</span>
+              <span class="status-chip" id="cluster-chip"></span>
+            </div>
+            <div class="cluster-steps" id="cluster-steps"></div>
+            <p class="card-note" id="cluster-note"></p>
+          </article>
+
+          <!-- 2. Data Migration Progress -->
+          <article class="exec-card">
+            <div class="card-top">
+              <span class="card-kicker">2 · Data Migrated</span>
+              <span class="status-chip chip-future" id="mig-chip">Not Started</span>
+            </div>
+            <div class="big-metric">
+              <span class="big-val" id="mig-pct">0%</span>
+              <span class="big-sub" id="mig-count"></span>
+            </div>
+            <div class="bar-track" id="mig-track" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
+              <div class="bar-fill" id="mig-bar" style="--p: 0;"></div>
+            </div>
+            <p class="card-note" id="mig-note"></p>
+          </article>
+
+          <!-- 3. Post-Migration Data Verification -->
+          <article class="exec-card">
+            <div class="card-top">
+              <span class="card-kicker">3 · Data Verified Post-Migration</span>
+              <span class="status-chip chip-future" id="ver-chip">Pending Migration</span>
+            </div>
+            <div class="big-metric">
+              <span class="big-val" id="ver-pct">0%</span>
+              <span class="big-sub" id="ver-sub">Target: 100% parity</span>
+            </div>
+            <div class="bar-track" id="ver-track" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
+              <div class="bar-fill" id="ver-bar" style="--p: 0;"></div>
+            </div>
+            <p class="card-note" id="ver-note"></p>
+          </article>
+
+          <!-- 4. API Traffic, QPS & Tenants Cut Over -->
+          <article class="exec-card is-full">
+            <div class="card-top">
+              <span class="card-kicker">4 · Live API Traffic, QPS &amp; Tenants Cut Over</span>
+              <span class="status-chip chip-es" id="traffic-chip">100% ES · 0% Mongo</span>
+            </div>
+
+            <div class="qps-compare">
+              <div class="qps-box is-es">
+                <span class="qps-store">Elasticsearch API</span>
+                <div class="qps-nums">
+                  <div class="qps-peak" id="qps-es-peak"></div>
+                  <div class="qps-avg" id="qps-es-avg"></div>
+                </div>
+              </div>
+
+              <div class="conduit-wrap" id="conduit-wrap" aria-hidden="true">
+                <svg class="conduit-svg" viewBox="0 0 128 44">
+                  <defs>
+                    <linearGradient id="conduitGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stop-color="#f59e0b"/>
+                      <stop offset="55%" stop-color="#0ea5e9"/>
+                      <stop offset="100%" stop-color="#10b981"/>
+                    </linearGradient>
+                  </defs>
+                  <path class="conduit-base" d="M 4 14 C 44 14, 84 14, 124 14"/>
+                  <path class="conduit-base" d="M 4 30 C 44 30, 84 30, 124 30"/>
+                  <path class="conduit-es-flow" d="M 4 14 C 42 8, 86 20, 124 14"/>
+                  <path class="conduit-mongo-flow" d="M 4 30 C 42 36, 86 24, 124 30"/>
+                </svg>
+                <span class="conduit-label" id="conduit-label">Channel Ready</span>
+              </div>
+
+              <div class="qps-box is-mongo">
+                <span class="qps-store">MongoDB API</span>
+                <div class="qps-nums">
+                  <div class="qps-peak" id="qps-mongo-peak">0.0 Peak QPS</div>
+                  <div class="qps-avg" id="qps-mongo-avg">0.0 Avg QPS</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="split-bar-labels">
+              <span class="label-es" id="es-pct-label">Elasticsearch · 100%</span>
+              <span class="label-mongo" id="mongo-pct-label">MongoDB · 0%</span>
+            </div>
+            <div class="split-bar-track" aria-label="API traffic split between Elasticsearch and MongoDB">
+              <div class="split-es" id="bar-es" style="--es: 1;"></div>
+              <div class="split-mongo" id="bar-mongo" style="--mongo: 0;"></div>
+            </div>
+
+            <div class="tenant-row">
+              <div class="tenant-head">
+                <span><strong>Tenants / Accounts Cut Over</strong> · Cohort Rollout</span>
+                <span class="tenant-pct" id="tenant-pct">0% on MongoDB</span>
+              </div>
+              <div class="bar-track" id="tenant-track" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Percentage of tenants cut over to MongoDB">
+                <div class="bar-fill" id="tenant-bar" style="--p: 0;"></div>
+              </div>
+            </div>
+            <p class="card-note" id="traffic-note"></p>
+          </article>
+
+          <!-- 5. Cutover Health Gate -->
+          <article class="exec-card is-health" id="card-health" data-health="standby">
+            <div class="card-top">
+              <span class="card-kicker">5 · Cutover Health Gate</span>
+              <span class="status-chip chip-future" id="health-chip">Awaiting Cutover</span>
+            </div>
+            <div class="health-grid">
+              <div class="health-tile">
+                <span class="health-label">Latency Parity</span>
+                <span class="health-val is-wait" id="h-latency">Pending</span>
+                <span class="health-sub" id="h-latency-sub"></span>
+              </div>
+              <div class="health-tile">
+                <span class="health-label">Error Rate Delta</span>
+                <span class="health-val is-wait" id="h-error">Pending</span>
+                <span class="health-sub">Target: ≤ 0.1% · 0 regression</span>
+              </div>
+              <div class="health-tile">
+                <span class="health-label">Rollbacks Triggered</span>
+                <span class="health-val is-ok" id="h-rollbacks">0</span>
+                <span class="health-sub">Instant per-tenant rollback ready</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- 6. Elasticsearch Decommission -->
+          <article class="exec-card is-decomm">
+            <div class="card-top">
+              <span class="card-kicker">6 · Elasticsearch Decommission</span>
+              <span class="status-chip chip-es" id="decomm-chip">Active</span>
+            </div>
+            <div class="decomm-row">
+              <div class="decomm-state">
+                <span class="decomm-indicator" id="decomm-dot" aria-hidden="true"></span>
+                <span class="decomm-title" id="decomm-title">Elasticsearch Still Active</span>
+              </div>
+              <span class="card-note" id="decomm-note"></span>
+            </div>
+          </article>
+        </div>
+      </section>
+    </section>
+
+    <footer>
+      <span>ES → MongoDB Migration Status</span>
+      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+        <span>Select a production region on the left or press ↑ / ↓ keys</span>
+        <button type="button" class="fx-toggle" id="fx-toggle" aria-pressed="true" title="Toggle Three.js 3D effects">
+          <span class="fx-dot" aria-hidden="true"></span>
+          <span id="fx-toggle-label">3D FX: ON</span>
+        </button>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    const REGIONS = {
+      UK: {
+        eyebrow: "WAVE 1 · FIRST PRODUCTION ROLLOUT",
+        title: "PRD · UK",
+        desc: "Leading Wave 1 production rollout alongside CA. MongoDB Expert cluster tier is approved and provisioning ticket is submitted.",
+        existingTotal: "3.17M",
+        existingSub: "3,172,239 records · 4.8 GiB primary (0.06% global)",
+        clusterActive: true,
+        clusterChip: "Ticket Submitted",
+        clusterChipClass: "chip-active",
+        clusterSteps: [
+          { state: "done", label: "Cluster Tier Approved" },
+          { state: "done", label: "Provisioning Ticket Submitted" },
+          { state: "active", label: "Awaiting Cluster Delivery" }
+        ],
+        clusterNote: "Received MongoDB Expert tier recommendation today; waiting on cluster delivery to begin data migration.",
+        migratedPct: 0,
+        migratedCount: "0 / 3,172,239 migrated",
+        migratedNote: "Backfill and live sync start immediately after UK cluster provisioning completes.",
+        verifiedPct: 0,
+        verifiedNote: "Full record-count and parity reconciliation runs upon migration completion.",
+        esTrafficPct: 100,
+        mongoTrafficPct: 0,
+        tenantsPct: 0,
+        esPeakQps: "21.7 Peak QPS",
+        esAvgQps: "2.7 Avg QPS (7d)",
+        mongoPeakQps: "0.0 Peak QPS",
+        mongoAvgQps: "0.0 Avg QPS",
+        latencySub: "Target p95 ≤ 1.2× ES · ES p50 7.8 ms",
+        rollbacks: 0,
+        trafficNote: "100% of UK API traffic and tenants currently served by Elasticsearch. Progressive cohort shift starts after 100% data verification.",
+        esDecommissioned: false,
+        decommTitle: "Elasticsearch Active (Not Decommissioned)",
+        decommNote: "Will remain live as a rollback safety net until 100% traffic cutover and soak complete."
+      },
+      CA: {
+        eyebrow: "WAVE 1 · FIRST PRODUCTION ROLLOUT",
+        title: "PRD · CA",
+        desc: "Provisioning in parallel with UK as Wave 1. Cluster tier approved today and provisioning ticket submitted.",
+        existingTotal: "18.01M",
+        existingSub: "18,011,062 records · 11.1 GiB primary (0.37% global)",
+        clusterActive: true,
+        clusterChip: "Ticket Submitted",
+        clusterChipClass: "chip-active",
+        clusterSteps: [
+          { state: "done", label: "Cluster Tier Approved" },
+          { state: "done", label: "Provisioning Ticket Submitted" },
+          { state: "active", label: "Awaiting Cluster Delivery" }
+        ],
+        clusterNote: "Cluster provisioning ticket submitted today in parallel with UK.",
+        migratedPct: 0,
+        migratedCount: "0 / 18,011,062 migrated",
+        migratedNote: "Backfill and live sync start immediately after CA cluster provisioning completes.",
+        verifiedPct: 0,
+        verifiedNote: "Full record-count and parity reconciliation runs upon migration completion.",
+        esTrafficPct: 100,
+        mongoTrafficPct: 0,
+        tenantsPct: 0,
+        esPeakQps: "50.2 Peak QPS",
+        esAvgQps: "5.4 Avg QPS (7d)",
+        mongoPeakQps: "0.0 Peak QPS",
+        mongoAvgQps: "0.0 Avg QPS",
+        latencySub: "Target p95 ≤ 1.2× ES · ES p50 7.9 ms",
+        rollbacks: 0,
+        trafficNote: "100% of CA API traffic and tenants currently served by Elasticsearch. Progressive cohort shift starts after 100% data verification.",
+        esDecommissioned: false,
+        decommTitle: "Elasticsearch Active (Not Decommissioned)",
+        decommNote: "Will remain live as a rollback safety net until 100% traffic cutover and soak complete."
+      },
+      EU: {
+        eyebrow: "WAVE 2 · PRODUCTION EXPANSION",
+        title: "PRD · EU",
+        desc: "Scheduled immediately after Wave 1 (UK & CA) completes production cutover and soak validation.",
+        existingTotal: "372.07M",
+        existingSub: "372,069,298 records · 560.7 GiB primary (7.58% global)",
+        clusterActive: false,
+        clusterChip: "Pending Wave 1",
+        clusterChipClass: "chip-future",
+        clusterSteps: [
+          { state: "done", label: "Cluster Tier Approved" },
+          { state: "future", label: "Submit Provisioning Ticket" },
+          { state: "future", label: "Cluster Delivery" }
+        ],
+        clusterNote: "Tier sizing received; provisioning ticket will be submitted once UK & CA validate production rollout.",
+        migratedPct: 0,
+        migratedCount: "0 / 372,069,298 migrated",
+        migratedNote: "Data migration begins after EU cluster delivery.",
+        verifiedPct: 0,
+        verifiedNote: "100% data reconciliation required before shifting any EU traffic.",
+        esTrafficPct: 100,
+        mongoTrafficPct: 0,
+        tenantsPct: 0,
+        esPeakQps: "2,074.0 Peak QPS",
+        esAvgQps: "1,204.5 Avg QPS (7d)",
+        mongoPeakQps: "0.0 Peak QPS",
+        mongoAvgQps: "0.0 Avg QPS",
+        latencySub: "Target p95 ≤ 1.2× ES · ES p50 7.9 ms",
+        rollbacks: 0,
+        trafficNote: "100% of EU API traffic and tenants currently served by Elasticsearch.",
+        esDecommissioned: false,
+        decommTitle: "Elasticsearch Active (Not Decommissioned)",
+        decommNote: "Decommission scheduled after EU traffic cutover and soak period."
+      },
+      US: {
+        eyebrow: "WAVE 2 · PRIMARY PRODUCTION REGION",
+        title: "PRD · US",
+        desc: "Largest production region. Final wave rollout applying full operational learnings from UK, CA, and EU.",
+        existingTotal: "4.52B",
+        existingSub: "4,517,020,569 records · 8.34 TiB primary (91.99% global)",
+        clusterActive: false,
+        clusterChip: "Pending Wave 1",
+        clusterChipClass: "chip-future",
+        clusterSteps: [
+          { state: "done", label: "Cluster Tier Approved" },
+          { state: "future", label: "Submit Provisioning Ticket" },
+          { state: "future", label: "Cluster Delivery" }
+        ],
+        clusterNote: "Tier sizing received; provisioning ticket queued after Wave 1 & EU telemetry review.",
+        migratedPct: 0,
+        migratedCount: "0 / 4,517,020,569 migrated",
+        migratedNote: "Full backfill and live sync begin after US cluster delivery.",
+        verifiedPct: 0,
+        verifiedNote: "100% data reconciliation required before shifting any US traffic.",
+        esTrafficPct: 100,
+        mongoTrafficPct: 0,
+        tenantsPct: 0,
+        esPeakQps: "4,192.6 Peak QPS",
+        esAvgQps: "1,931.0 Avg QPS (7d)",
+        mongoPeakQps: "0.0 Peak QPS",
+        mongoAvgQps: "0.0 Avg QPS",
+        latencySub: "Target p95 ≤ 1.2× ES · ES p50 7.9 ms",
+        rollbacks: 0,
+        trafficNote: "100% of US API traffic and tenants currently served by Elasticsearch.",
+        esDecommissioned: false,
+        decommTitle: "Elasticsearch Active (Not Decommissioned)",
+        decommNote: "Final Elasticsearch sunset after US cutover and soak period."
+      }
+    };
+
+    const ORDER = ["UK", "CA", "EU", "US"];
+    const buttons = Array.from(document.querySelectorAll(".region-btn"));
+    const detailPane = document.getElementById("region-detail");
+    let activeRegion = "UK";
+    let hasInitialized = false;
+
+    function renderRegion(code) {
+      const changed = hasInitialized && code !== activeRegion;
+      activeRegion = code;
+      hasInitialized = true;
+      const r = REGIONS[code];
+
+      if (changed) {
+        detailPane.classList.remove("is-switching");
+        void detailPane.offsetWidth;
+        detailPane.classList.add("is-switching");
+      }
+      buttons.forEach(btn => {
+        const selected = btn.dataset.region === code;
+        btn.classList.toggle("is-selected", selected);
+        btn.setAttribute("aria-selected", String(selected));
+      });
+
+      document.getElementById("reg-eyebrow").textContent = r.eyebrow;
+      document.getElementById("reg-title").textContent = r.title;
+      document.getElementById("reg-desc").textContent = r.desc;
+      document.getElementById("reg-total").textContent = r.existingTotal;
+      document.getElementById("reg-total-sub").textContent = r.existingSub;
+
+      const clusterCard = document.getElementById("card-cluster");
+      clusterCard.classList.toggle("is-active", r.clusterActive);
+
+      const cChip = document.getElementById("cluster-chip");
+      cChip.textContent = r.clusterChip;
+      cChip.className = "status-chip " + r.clusterChipClass;
+
+      document.getElementById("cluster-steps").innerHTML = r.clusterSteps.map(s => {
+        const icon = s.state === "done" ? "✓" : s.state === "active" ? "•" : "○";
+        return `<div class="c-step is-${s.state}"><span class="c-dot" aria-hidden="true">${icon}</span><span>${s.label}</span></div>`;
+      }).join("");
+      document.getElementById("cluster-note").textContent = r.clusterNote;
+
+      document.getElementById("mig-pct").textContent = r.migratedPct + "%";
+      document.getElementById("mig-count").textContent = r.migratedCount;
+      document.getElementById("mig-bar").style.setProperty("--p", String(r.migratedPct / 100));
+      document.getElementById("mig-track").classList.toggle("is-shimmering", r.clusterActive && r.migratedPct === 0);
+      document.getElementById("mig-note").textContent = r.migratedNote;
+
+      document.getElementById("ver-pct").textContent = r.verifiedPct + "%";
+      document.getElementById("ver-bar").style.setProperty("--p", String(r.verifiedPct / 100));
+      document.getElementById("ver-track").classList.toggle("is-shimmering", r.clusterActive && r.verifiedPct === 0);
+      document.getElementById("ver-note").textContent = r.verifiedNote;
+
+      document.getElementById("traffic-chip").textContent = `${r.esTrafficPct}% ES · ${r.mongoTrafficPct}% Mongo`;
+      document.getElementById("qps-es-peak").textContent = r.esPeakQps;
+      document.getElementById("qps-es-avg").textContent = r.esAvgQps;
+      document.getElementById("qps-mongo-peak").textContent = r.mongoPeakQps;
+      document.getElementById("qps-mongo-avg").textContent = r.mongoAvgQps;
+      document.getElementById("es-pct-label").textContent = `Elasticsearch · ${r.esTrafficPct}%`;
+      document.getElementById("mongo-pct-label").textContent = `MongoDB · ${r.mongoTrafficPct}%`;
+      document.getElementById("bar-es").style.setProperty("--es", String(r.esTrafficPct / 100));
+      document.getElementById("bar-mongo").style.setProperty("--mongo", String(r.mongoTrafficPct / 100));
+      document.getElementById("tenant-pct").textContent = `${r.tenantsPct}% on MongoDB`;
+      document.getElementById("tenant-bar").style.setProperty("--p", String(r.tenantsPct / 100));
+      document.getElementById("traffic-note").textContent = r.trafficNote;
+
+      // Update SVG Bezier Conduit speed & state
+      const conduit = document.getElementById("conduit-wrap");
+      const peakVal = parseFloat(r.esPeakQps.replace(/,/g, "")) || 20;
+      const esDur = Math.max(0.55, 2.0 - Math.log10(peakVal + 1) * 0.36).toFixed(2);
+      conduit.style.setProperty("--conduit-dur", `${esDur}s`);
+      const hasMongoCutover = r.mongoTrafficPct > 0;
+      conduit.classList.toggle("is-live", hasMongoCutover);
+      conduit.style.setProperty("--conduit-mongo-dur", hasMongoCutover ? `${Math.max(0.6, 1.8 - (r.mongoTrafficPct / 100) * 1.1).toFixed(2)}s` : "3.4s");
+      document.getElementById("conduit-label").textContent = hasMongoCutover ? `${r.mongoTrafficPct}% Shifting` : "Channel Ready";
+
+      // Update Stage 5 semantic health top-edge glow
+      const healthCard = document.getElementById("card-health");
+      healthCard.dataset.health = r.rollbacks > 0 ? "rollback" : (hasMongoCutover ? "healthy" : "standby");
+      document.getElementById("h-latency-sub").textContent = r.latencySub;
+      document.getElementById("h-rollbacks").textContent = String(r.rollbacks);
+
+      // Move shared sliding indicator via transform: translateY()
+      const activeBtn = buttons.find(b => b.dataset.region === code);
+      const indicator = document.getElementById("region-indicator");
+      if (activeBtn && indicator) {
+        indicator.style.height = activeBtn.offsetHeight + "px";
+        indicator.style.transform = `translate3d(0, ${activeBtn.offsetTop}px, 0)`;
+      }
+      const decommDot = document.getElementById("decomm-dot");
+      decommDot.classList.toggle("is-off", r.esDecommissioned);
+      const decommChip = document.getElementById("decomm-chip");
+      decommChip.textContent = r.esDecommissioned ? "Decommissioned" : "Active";
+      decommChip.className = "status-chip " + (r.esDecommissioned ? "chip-done" : "chip-es");
+      document.getElementById("decomm-title").textContent = r.decommTitle;
+      document.getElementById("decomm-note").textContent = r.decommNote;
+
+      window.dispatchEvent(new CustomEvent("region-change", { detail: { code, changed } }));
+    }
+
+    buttons.forEach(btn => {
+      btn.addEventListener("click", () => renderRegion(btn.dataset.region));
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+      const idx = ORDER.indexOf(activeRegion);
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        renderRegion(ORDER[Math.min(ORDER.length - 1, idx + 1)]);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        renderRegion(ORDER[Math.max(0, idx - 1)]);
+      }
+    });
+
+    renderRegion("UK");
+  </script>
+  <script type="module">
+    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js";
+
+    // 5. Card 3D Perspective Tilt + Specular Glare
+    const tiltCards = Array.from(document.querySelectorAll(".exec-card"));
+    tiltCards.forEach((card) => {
+      card.addEventListener("pointermove", (e) => {
+        if (document.body.dataset.fx === "off") return;
+        const rect = card.getBoundingClientRect();
+        const x = (e.clientX - rect.left) / rect.width;
+        const y = (e.clientY - rect.top) / rect.height;
+        card.style.setProperty("--mx", `${(x * 100).toFixed(1)}%`);
+        card.style.setProperty("--my", `${(y * 100).toFixed(1)}%`);
+        const rx = (0.5 - y) * 3.0;
+        const ry = (x - 0.5) * 3.0;
+        card.style.transform = `perspective(1200px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+      });
+      card.addEventListener("pointerleave", () => {
+        card.style.transform = "";
+      });
+    });
+
+    // Cancellable Tabular-Nums Number Ticker (300ms ease-out cubic)
+    const tickerTokens = new WeakMap();
+    function animateMetricText(el, targetText) {
+      const match = targetText.match(/^([\d,.]+)(.*)$/);
+      if (!match) {
+        el.textContent = targetText;
+        return;
+      }
+      const prevRaf = tickerTokens.get(el);
+      if (prevRaf) cancelAnimationFrame(prevRaf);
+      const rawNum = parseFloat(match[1].replace(/,/g, ""));
+      const suffix = match[2];
+      const decimals = (match[1].split(".")[1] || "").length;
+      const useComma = match[1].includes(",");
+      const start = performance.now();
+      const dur = 300;
+      function tick(now) {
+        const t = Math.min(1, (now - start) / dur);
+        const eased = 1 - Math.pow(1 - t, 3);
+        const val = rawNum * eased;
+        const formatted = useComma
+          ? val.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+          : val.toFixed(decimals);
+        el.textContent = formatted + suffix;
+        if (t < 1) tickerTokens.set(el, requestAnimationFrame(tick));
+        else {
+          el.textContent = targetText;
+          tickerTokens.delete(el);
+        }
+      }
+      tickerTokens.set(el, requestAnimationFrame(tick));
+    }
+
+    // Initialize Three.js WebGL Stage
+    const canvas = document.getElementById("three-bg");
+    const toggleBtn = document.getElementById("fx-toggle");
+    const toggleLabel = document.getElementById("fx-toggle-label");
+    let fxEnabled = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const REGION_PROFILE = {
+      UK: { lat: 51.5, lon: -0.1, speed: 0.65, intensity: 0.50 },
+      CA: { lat: 43.7, lon: -79.4, speed: 0.80, intensity: 0.62 },
+      EU: { lat: 50.1, lon: 8.7, speed: 1.15, intensity: 0.84 },
+      US: { lat: 38.9, lon: -77.0, speed: 1.55, intensity: 1.00 }
+    };
+
+    function latLonToVec3(lat, lon, r) {
+      const phi = (90 - lat) * (Math.PI / 180);
+      const theta = (lon + 180) * (Math.PI / 180);
+      return new THREE.Vector3(
+        -r * Math.sin(phi) * Math.cos(theta),
+        r * Math.cos(phi),
+        r * Math.sin(phi) * Math.sin(theta)
+      );
+    }
+
+    let renderer, scene, camera;
+    let globeGroup, targetQuat = new THREE.Quaternion();
+    let streamUniforms, terrainUniforms;
+    let shockwaves = [];
+    let targetSpeed = REGION_PROFILE.UK.speed;
+    let targetIntensity = REGION_PROFILE.UK.intensity;
+    let currentSpeed = targetSpeed;
+    let currentIntensity = targetIntensity;
+    let pointerNDC = new THREE.Vector2(0, 0);
+    let smoothPointer = new THREE.Vector2(0, 0);
+    let rafId = null;
+    let clock = new THREE.Clock();
+    let beaconMeshes = {};
+
+    function initThree() {
+      try {
+        renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "high-performance" });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      } catch (err) {
+        canvas.style.display = "none";
+        return false;
+      }
+
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 120);
+      camera.position.set(0, 0.8, 16.5);
+
+      // ------------------------------------------------------------
+      // EFFECT 3: 3D LIQUID-AURORA FLOWING TERRAIN MESH
+      // ------------------------------------------------------------
+      const terrainGeo = new THREE.PlaneGeometry(48, 26, 68, 36);
+      terrainUniforms = {
+        uTime: { value: 0 },
+        uIntensity: { value: 0.55 }
+      };
+      const terrainMat = new THREE.ShaderMaterial({
+        uniforms: terrainUniforms,
+        transparent: true,
+        depthWrite: false,
+        wireframe: true,
+        vertexShader: `
+          uniform float uTime;
+          uniform float uIntensity;
+          varying float vElev;
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            vec3 p = position;
+            float w1 = sin(p.x * 0.24 + uTime * 0.55) * cos(p.y * 0.28 + uTime * 0.42);
+            float w2 = sin(p.x * 0.52 - uTime * 0.38 + p.y * 0.22) * 0.45;
+            float elev = (w1 + w2) * (0.95 + uIntensity * 0.55);
+            p.z += elev;
+            vElev = elev;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+          }
+        `,
+        fragmentShader: `
+          varying float vElev;
+          varying vec2 vUv;
+          void main() {
+            vec3 cSky = vec3(0.055, 0.647, 0.914);
+            vec3 cIndigo = vec3(0.388, 0.400, 0.945);
+            vec3 cMint = vec3(0.063, 0.725, 0.506);
+            vec3 col = mix(cSky, cIndigo, smoothstep(0.15, 0.85, vUv.x));
+            col = mix(col, cMint, smoothstep(-0.8, 1.1, vElev) * 0.55);
+            float edgeFade = smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.65, 1.0, vUv.y));
+            gl_FragColor = vec4(col, 0.22 * edgeFade);
+          }
+        `
+      });
+      const terrain = new THREE.Mesh(terrainGeo, terrainMat);
+      terrain.rotation.x = -Math.PI * 0.38;
+      terrain.position.set(0, -5.8, -5.5);
+      scene.add(terrain);
+
+      // ------------------------------------------------------------
+      // EFFECT 2: 2,800-PARTICLE 3D ES (AMBER) -> MONGO (EMERALD/CYAN) STREAM
+      // ------------------------------------------------------------
+      const COUNT = 2800;
+      const aProgress = new Float32Array(COUNT);
+      const aLane = new Float32Array(COUNT);
+      const aSpread = new Float32Array(COUNT * 3);
+      const aSize = new Float32Array(COUNT);
+      const positions = new Float32Array(COUNT * 3);
+
+      for (let i = 0; i < COUNT; i++) {
+        aProgress[i] = Math.random();
+        aLane[i] = Math.floor(Math.random() * 4);
+        aSpread[i * 3 + 0] = (Math.random() - 0.5) * 1.4;
+        aSpread[i * 3 + 1] = (Math.random() - 0.5) * 1.8;
+        aSpread[i * 3 + 2] = (Math.random() - 0.5) * 3.2;
+        aSize[i] = 3.5 + Math.random() * 6.5;
+      }
+
+      const streamGeo = new THREE.BufferGeometry();
+      streamGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      streamGeo.setAttribute("aProgress", new THREE.BufferAttribute(aProgress, 1));
+      streamGeo.setAttribute("aLane", new THREE.BufferAttribute(aLane, 1));
+      streamGeo.setAttribute("aSpread", new THREE.BufferAttribute(aSpread, 3));
+      streamGeo.setAttribute("aSize", new THREE.BufferAttribute(aSize, 1));
+
+      streamUniforms = {
+        uTime: { value: 0 },
+        uSpeed: { value: currentSpeed },
+        uIntensity: { value: currentIntensity },
+        uPointer: { value: new THREE.Vector2(0, 0) },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) }
+      };
+
+      const streamMat = new THREE.ShaderMaterial({
+        uniforms: streamUniforms,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.NormalBlending,
+        vertexShader: `
+          attribute float aProgress;
+          attribute float aLane;
+          attribute vec3 aSpread;
+          attribute float aSize;
+          uniform float uTime;
+          uniform float uSpeed;
+          uniform float uIntensity;
+          uniform vec2 uPointer;
+          uniform float uPixelRatio;
+          varying float vT;
+          varying float vAlpha;
+
+          void main() {
+            float t = fract(aProgress + uTime * 0.095 * uSpeed);
+            vT = t;
+
+            // Multi-strand 3D ribbon from left (ES) to right (MongoDB)
+            float laneOffset = (aLane - 1.5) * 2.15;
+            float x = mix(-18.5, 18.5, t) + aSpread.x;
+            float y = laneOffset
+              + sin(t * 6.2831 + aLane * 1.3 + uTime * 0.7) * 1.45
+              + cos(t * 3.1415 - uTime * 0.4) * 0.65
+              + aSpread.y * (0.45 + 0.55 * sin(t * 3.1415));
+            float z = -3.2 + sin(t * 3.1415) * 3.6 + aSpread.z;
+
+            // Cursor repulsion in 3D space
+            vec2 cursorWorld = uPointer * vec2(14.0, 8.0);
+            vec2 diff = vec2(x, y) - cursorWorld;
+            float dist = length(diff);
+            float repel = smoothstep(4.2, 0.0, dist) * 1.65;
+            vec2 push = dist > 0.001 ? normalize(diff) * repel : vec2(0.0);
+            x += push.x;
+            y += push.y;
+
+            vec4 mvPosition = modelViewMatrix * vec4(x, y, z, 1.0);
+            gl_Position = projectionMatrix * mvPosition;
+            gl_PointSize = aSize * uPixelRatio * (15.0 / -mvPosition.z) * (0.75 + uIntensity * 0.45);
+
+            float edgeFade = smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.88, 1.0, t));
+            float densityGate = step(fract(aProgress * 97.13), 0.35 + uIntensity * 0.65);
+            vAlpha = edgeFade * densityGate * (0.42 + uIntensity * 0.36);
+          }
+        `,
+        fragmentShader: `
+          varying float vT;
+          varying float vAlpha;
+          void main() {
+            float d = length(gl_PointCoord - vec2(0.5));
+            if (d > 0.5) discard;
+            float soft = pow(1.0 - d * 2.0, 1.8);
+            vec3 cEs = vec3(0.961, 0.620, 0.043);      // Amber (ES)
+            vec3 cBlue = vec3(0.145, 0.388, 0.922);    // Cobalt (In-flight)
+            vec3 cMongo = vec3(0.063, 0.725, 0.506);   // Emerald (MongoDB)
+            vec3 col = vT < 0.5
+              ? mix(cEs, cBlue, smoothstep(0.05, 0.5, vT))
+              : mix(cBlue, cMongo, smoothstep(0.5, 0.95, vT));
+            gl_FragColor = vec4(col, soft * vAlpha);
+          }
+        `
+      });
+      const particleStream = new THREE.Points(streamGeo, streamMat);
+      scene.add(particleStream);
+
+      // ------------------------------------------------------------
+      // EFFECT 1: 3D HOLOGRAPHIC GEO-TOPOLOGY GLOBE + REGION BEACONS
+      // ------------------------------------------------------------
+      globeGroup = new THREE.Group();
+      globeGroup.position.set(8.8, 1.6, -2.5);
+      scene.add(globeGroup);
+
+      const R = 4.4;
+      // Fresnel Luminous Atmosphere Sphere
+      const fresnelMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        vertexShader: `
+          varying vec3 vNormal;
+          varying vec3 vViewDir;
+          void main() {
+            vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+            vNormal = normalize(normalMatrix * normal);
+            vViewDir = normalize(-mvPos.xyz);
+            gl_Position = projectionMatrix * mvPos;
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vNormal;
+          varying vec3 vViewDir;
+          void main() {
+            float rim = pow(1.0 - max(dot(vNormal, vViewDir), 0.0), 2.6);
+            vec3 col = mix(vec3(0.055, 0.647, 0.914), vec3(0.145, 0.388, 0.922), rim);
+            gl_FragColor = vec4(col, rim * 0.42);
+          }
+        `
+      });
+      globeGroup.add(new THREE.Mesh(new THREE.SphereGeometry(R * 1.01, 48, 36), fresnelMat));
+
+      // Wireframe Geodesic Lattice
+      const wireMesh = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(R, 3),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.16 })
+      );
+      globeGroup.add(wireMesh);
+
+      // Subtle Orbital Ring
+      const orbitRing = new THREE.Mesh(
+        new THREE.TorusGeometry(R * 1.26, 0.02, 12, 96),
+        new THREE.MeshBasicMaterial({ color: 0x2563eb, transparent: true, opacity: 0.22 })
+      );
+      orbitRing.rotation.x = Math.PI * 0.42;
+      orbitRing.rotation.y = 0.25;
+      globeGroup.add(orbitRing);
+
+      // 4 Region 3D Beacons
+      const beaconPos = {};
+      Object.entries(REGION_PROFILE).forEach(([code, p]) => {
+        const pos = latLonToVec3(p.lat, p.lon, R * 1.02);
+        beaconPos[code] = pos;
+        const isWave1 = code === "UK" || code === "CA";
+        const dot = new THREE.Mesh(
+          new THREE.SphereGeometry(isWave1 ? 0.17 : 0.14, 16, 16),
+          new THREE.MeshBasicMaterial({ color: isWave1 ? 0x2563eb : 0x10b981 })
+        );
+        dot.position.copy(pos);
+        globeGroup.add(dot);
+        beaconMeshes[code] = dot;
+      });
+
+      // Inter-region Curved Glowing Arcs (UK-CA, UK-EU, CA-US, EU-US)
+      const pairs = [["UK", "CA"], ["UK", "EU"], ["CA", "US"], ["EU", "US"]];
+      pairs.forEach(([a, b]) => {
+        const vA = beaconPos[a];
+        const vB = beaconPos[b];
+        const mid = vA.clone().add(vB).multiplyScalar(0.5).normalize().multiplyScalar(R * 1.32);
+        const curve = new THREE.QuadraticBezierCurve3(vA, mid, vB);
+        const tube = new THREE.Mesh(
+          new THREE.TubeGeometry(curve, 36, 0.028, 8, false),
+          new THREE.MeshBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.42 })
+        );
+        globeGroup.add(tube);
+      });
+
+      focusGlobeOn("UK", false);
+      return true;
+    }
+
+    function spawnShockwave(localPos) {
+      const ringGeo = new THREE.RingGeometry(0.14, 0.24, 32);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0x2563eb,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.85
+      });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.position.copy(localPos);
+      ring.lookAt(localPos.clone().multiplyScalar(2));
+      globeGroup.add(ring);
+      shockwaves.push({ mesh: ring, age: 0 });
+    }
+
+    function focusGlobeOn(code, withWave = true) {
+      const p = REGION_PROFILE[code];
+      if (!p || !globeGroup) return;
+      targetSpeed = p.speed;
+      targetIntensity = p.intensity;
+
+      const dir = latLonToVec3(p.lat, p.lon, 1).normalize();
+      const front = new THREE.Vector3(-0.22, 0.18, 0.96).normalize();
+      targetQuat.setFromUnitVectors(dir, front);
+
+      Object.entries(beaconMeshes).forEach(([k, mesh]) => {
+        const active = k === code;
+        mesh.scale.setScalar(active ? 1.55 : 0.9);
+        mesh.material.color.setHex(active ? 0x2563eb : (k === "UK" || k === "CA" ? 0x0ea5e9 : 0x10b981));
+      });
+
+      if (withWave && beaconMeshes[code]) {
+        spawnShockwave(beaconMeshes[code].position);
+      }
+    }
+
+    function animate() {
+      if (!fxEnabled || document.hidden) {
+        rafId = null;
+        return;
+      }
+      rafId = requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      // Smoothly lerp traffic intensity & speed
+      currentSpeed += (targetSpeed - currentSpeed) * 0.06;
+      currentIntensity += (targetIntensity - currentIntensity) * 0.06;
+      streamUniforms.uTime.value = elapsed;
+      streamUniforms.uSpeed.value = currentSpeed;
+      streamUniforms.uIntensity.value = currentIntensity;
+      terrainUniforms.uTime.value = elapsed;
+      terrainUniforms.uIntensity.value = currentIntensity;
+
+      // Mouse 3D parallax camera
+      smoothPointer.lerp(pointerNDC, 0.06);
+      streamUniforms.uPointer.value.copy(smoothPointer);
+      camera.position.x = smoothPointer.x * 1.15;
+      camera.position.y = 0.8 + smoothPointer.y * 0.75;
+      camera.lookAt(0, 0, -2);
+
+      // Rotate globe smoothly toward active region + gentle idle drift
+      if (globeGroup) {
+        globeGroup.quaternion.slerp(targetQuat, 0.055);
+        globeGroup.position.y = 1.6 + Math.sin(elapsed * 0.9) * 0.22;
+      }
+
+      // Update shockwave rings
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const sw = shockwaves[i];
+        sw.age += dt;
+        const p = sw.age / 0.85;
+        if (p >= 1) {
+          globeGroup.remove(sw.mesh);
+          sw.mesh.geometry.dispose();
+          sw.mesh.material.dispose();
+          shockwaves.splice(i, 1);
+        } else {
+          sw.mesh.scale.setScalar(1 + p * 6.5);
+          sw.mesh.material.opacity = (1 - p) * 0.85;
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener("pointermove", (e) => {
+      pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    }, { passive: true });
+
+    window.addEventListener("resize", () => {
+      const activeBtn = document.querySelector(".region-btn.is-selected");
+      const indicator = document.getElementById("region-indicator");
+      if (activeBtn && indicator) {
+        indicator.style.height = activeBtn.offsetHeight + "px";
+        indicator.style.transform = `translate3d(0, ${activeBtn.offsetTop}px, 0)`;
+      }
+      if (!renderer || !camera) return;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      } else if (fxEnabled && !rafId && renderer) {
+        clock.getDelta();
+        animate();
+      }
+    });
+
+    window.addEventListener("region-change", (e) => {
+      const { code, changed } = e.detail;
+      if (changed) {
+        animateMetricText(document.getElementById("reg-total"), document.getElementById("reg-total").textContent);
+        animateMetricText(document.getElementById("qps-es-peak"), document.getElementById("qps-es-peak").textContent);
+        animateMetricText(document.getElementById("qps-es-avg"), document.getElementById("qps-es-avg").textContent);
+        animateMetricText(document.getElementById("mig-pct"), document.getElementById("mig-pct").textContent);
+      }
+      if (fxEnabled) {
+        focusGlobeOn(code, changed);
+      }
+    });
+
+    function setFxState(on) {
+      fxEnabled = on;
+      document.body.dataset.fx = on ? "on" : "off";
+      canvas.classList.toggle("is-off", !on);
+      toggleBtn.setAttribute("aria-pressed", String(on));
+      toggleLabel.textContent = on ? "3D FX: ON" : "3D FX: OFF";
+      if (!on) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        tiltCards.forEach((c) => { c.style.transform = ""; });
+      } else if (!rafId && renderer && !document.hidden) {
+        clock.getDelta();
+        animate();
+      }
+    }
+
+    toggleBtn.addEventListener("click", () => setFxState(!fxEnabled));
+
+    if (initThree()) {
+      setFxState(fxEnabled);
+    } else {
+      setFxState(false);
+    }
+  </script>
+</body>
+</html>
